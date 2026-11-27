@@ -1,0 +1,6 @@
+body{font-family:'Plus Jakarta Sans',sans-serif;background:radial-gradient(circle at 10% 20%,#fde2e4 0%,#fad0c4 25%,#ffd1ff 55%,#e2e8f0 100%);min-height:100vh}
+.custom-scrollbar::-webkit-scrollbar{width:5px;height:5px}
+.custom-scrollbar::-webkit-scrollbar-thumb{background-color:#e2e8f0;border-radius:9999px}
+.card-shadow{box-shadow:0 4px 20px -2px rgba(100,116,139,.08),0 2px 6px -1px rgba(100,116,139,.04)}
+.floating-card-shadow{box-shadow:0 20px 30px -10px rgba(99,102,241,.15),0 10px 15px -3px rgba(0,0,0,.05)}
+.app-card-shadow{box-shadow:0 25px 60px -15px rgba(148,163,184,.35)}
