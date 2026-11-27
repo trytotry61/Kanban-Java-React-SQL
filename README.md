@@ -4,7 +4,7 @@
 
 
 ### Схема архитектуры
-<img width="2000" height="250" alt="image" src="https://github.com/user-attachments/assets/d1f594cd-c0a6-4412-a22b-0e6c079083f9" />
+![img.png](assets/img.png)
 
 
 ##  План разработки (TODO)
