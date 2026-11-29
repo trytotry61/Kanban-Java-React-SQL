@@ -18,7 +18,9 @@ public class AuthInterceptor implements HandlerInterceptor {
     private static final Pattern COLUMNS_OF_BOARD = Pattern.compile("^/api/columns/board/(\\d+)$");
     private static final Pattern COLUMN = Pattern.compile("^/api/columns/(\\d+)$");
     private static final Pattern TASKS_OF_COLUMN = Pattern.compile("^/api/tasks/column/(\\d+)$");
-    private static final Pattern TASK = Pattern.compile("^/api/tasks/(\\d+)$");
+    private static final Pattern TASK = Pattern.compile("^/api/tasks/(\\d+)(/(comments|attachments))?$");
+    private static final Pattern COMMENT = Pattern.compile("^/api/comments/(\\d+)$");
+    private static final Pattern ATTACHMENT = Pattern.compile("^/api/attachments/(\\d+)(/download)?$");
     private static final Pattern MEMBER = Pattern.compile("^/api/boards/\\d+/members/(\\d+)$");
     private static final Pattern OWNER_ONLY = Pattern.compile("^/api/boards/\\d+/(members(/\\d+)?|invitations)$");
     private static final Pattern BOARD_ITSELF = Pattern.compile("^/api/boards/\\d+$");
@@ -71,6 +73,8 @@ public class AuthInterceptor implements HandlerInterceptor {
         if ((m = COLUMN.matcher(path)).matches()) return accessService.boardIdOfColumn(Long.valueOf(m.group(1)));
         if ((m = TASKS_OF_COLUMN.matcher(path)).matches()) return accessService.boardIdOfColumn(Long.valueOf(m.group(1)));
         if ((m = TASK.matcher(path)).matches()) return accessService.boardIdOfTask(Long.valueOf(m.group(1)));
+        if ((m = COMMENT.matcher(path)).matches()) return accessService.boardIdOfComment(Long.valueOf(m.group(1)));
+        if ((m = ATTACHMENT.matcher(path)).matches()) return accessService.boardIdOfAttachment(Long.valueOf(m.group(1)));
         return null;
     }
 

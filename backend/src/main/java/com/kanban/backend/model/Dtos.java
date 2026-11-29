@@ -27,4 +27,13 @@ public final class Dtos {
     public record RoleRequest(String role) {}
 
     public record ActivityRequest(String actionType, String description) {}
+    public record CommentDto(Long id, Long taskId, Long authorId, String authorName,
+                             String content, String createdAt, String updatedAt) {}
+
+    public record AttachmentDto(Long id, Long taskId, Long uploadedById, String uploaderName,
+                                String fileName, String contentType, Long size, String createdAt) {}
+
+    public record CommentRequest(String content) {}
+
+    public record TaskCountsDto(Long taskId, int commentsCount, int attachmentsCount) {}
 }
