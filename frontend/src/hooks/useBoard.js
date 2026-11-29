@@ -1,20 +1,28 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, errorText } from '../services/api';
-import { addActivity, readActivities } from '../services/activityLog';
 import { DEFAULT_COLUMN_NAMES, getStatusByColumnName } from '../components/ui';
 
 const byPosition = (a, b) => a.position - b.position;
-export default function useBoard(boardId, notify) {
+const POLL_INTERVAL_MS = 5000;
+
+// Вся бизнес-логика доски. Данные приходят только с сервера и обновляются каждые 5 секунд.
+export default function useBoard(boardId, notify, currentUser) {
   const [currentBoard, setCurrentBoard] = useState(null);
   const [columns, setColumns] = useState([]);
-  const [activities, setActivities] = useState(() => readActivities(boardId));
+  const [members, setMembers] = useState([]);
+  const [activities, setActivities] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
+  const isBusyRef = useRef(false);     // идёт наша запись — опрос не мешает
+  const isPausedRef = useRef(false);   // открыто окно
+  const isDraggingRef = useRef(false); // тащим карточку
 
-  const loadBoard = useCallback(async () => {
+  const loadBoard = useCallback(async (isSilent = false) => {
     try {
-      setError('');
-      const [board, boardColumns] = await Promise.all([api.getBoardById(boardId), api.getColumnsByBoardId(boardId)]);
+      if (!isSilent) setError('');
+      const [board, boardColumns, boardMembers] = await Promise.all([
+        api.getBoardById(boardId), api.getColumnsByBoardId(boardId), api.getMembers(boardId),
+      ]);
       const columnsWithTasks = await Promise.all(
         [...boardColumns].sort(byPosition).map(async (column) => ({
           ...column,
@@ -23,8 +31,11 @@ export default function useBoard(boardId, notify) {
       );
       setCurrentBoard(board);
       setColumns(columnsWithTasks);
+      setMembers(boardMembers);
+      api.getActivitiesByBoardId(boardId).then(setActivities).catch(() => {});
     } catch (e) {
-      setError(errorText(e));
+      // фоновый опрос не показывает ошибки, кроме потери доступа к доске
+      if (!isSilent || [403, 404].includes(e.response?.status)) setError(errorText(e));
     } finally {
       setIsLoading(false);
     }
@@ -32,44 +43,84 @@ export default function useBoard(boardId, notify) {
 
   useEffect(() => { setIsLoading(true); loadBoard(); }, [loadBoard]);
 
-  const logActivity = (actionType, description) => setActivities(addActivity(boardId, actionType, description));
+  useEffect(() => {
+    const onDragStart = () => { isDraggingRef.current = true; };
+    const onDragEnd = () => { isDraggingRef.current = false; };
+    document.addEventListener('dragstart', onDragStart);
+    document.addEventListener('dragend', onDragEnd);
+    const timerId = setInterval(() => {
+      if (document.hidden || isBusyRef.current || isPausedRef.current || isDraggingRef.current) return;
+      loadBoard(true);
+    }, POLL_INTERVAL_MS);
+    return () => {
+      clearInterval(timerId);
+      document.removeEventListener('dragstart', onDragStart);
+      document.removeEventListener('dragend', onDragEnd);
+    };
+  }, [loadBoard]);
+
+  const logActivity = (actionType, description) =>
+    api.createActivity(boardId, { actionType, description })
+      .then(() => api.getActivitiesByBoardId(boardId))
+      .then(setActivities)
+      .catch(() => {});
+
+  // activity = [actionType, description] — записывается в журнал после успешного запроса
   const runAction = async (action, successMessage, activity) => {
+    isBusyRef.current = true;
     try {
       await action();
       if (successMessage) notify(successMessage);
       if (activity) logActivity(...activity);
-      await loadBoard();
+      await loadBoard(true);
       return true;
     } catch (e) {
       notify(errorText(e), 'error');
       return false;
+    } finally {
+      isBusyRef.current = false;
     }
   };
 
   const columnPayload = (column, changes = {}) => ({ id: column.id, boardId, name: column.name, position: column.position, ...changes });
   const allTasks = () => columns.flatMap((c) => c.tasks);
+  const currentRole = members.find((m) => m.userId === currentUser?.id)?.role ?? null;
 
   return {
-    currentBoard, columns, activities, isLoading, error, reloadBoard: loadBoard,
+    currentBoard, columns, members, activities, isLoading, error, currentRole,
+    canEdit: currentRole === 'OWNER' || currentRole === 'EDITOR',
+    reloadBoard: loadBoard,
+    setPollingPaused: (isPaused) => { isPausedRef.current = isPaused; },
 
+    // Участники
+    inviteMember: async (email, role) => {
+      try {
+        const invitation = await api.createInvitation(boardId, { email, role });
+        notify('Приглашение создано');
+        return invitation;
+      } catch (e) { notify(errorText(e), 'error'); return null; }
+    },
+    changeMemberRole: (userId, role) => runAction(() => api.updateMemberRole(boardId, userId, role), 'Роль изменена'),
+    removeMember: (userId) => runAction(() => api.removeMember(boardId, userId), 'Участник удалён'),
+
+    // Колонки
     createColumn: (columnName) =>
       runAction(() => api.createColumn(boardId, { name: columnName, position: columns.length }), 'Колонка создана',
-        ['COLUMN_CREATED', `Создана колонка «${columnName}»`]),
+        ['COLUMN_CREATED', `создал(а) колонку «${columnName}»`]),
     createDefaultColumns: () =>
       runAction(async () => {
         for (const [index, columnName] of DEFAULT_COLUMN_NAMES.entries()) {
           await api.createColumn(boardId, { name: columnName, position: columns.length + index });
         }
-      }, 'Колонки созданы', ['COLUMN_CREATED', 'Добавлены стандартные колонки']),
+      }, 'Колонки созданы', ['COLUMN_CREATED', 'добавил(а) стандартные колонки']),
     renameColumn: (columnId, columnName) => {
       const column = columns.find((c) => c.id === columnId);
       return runAction(() => api.updateColumn(columnId, columnPayload(column, { name: columnName })), 'Колонка переименована',
-        ['COLUMN_UPDATED', `Колонка «${column.name}» переименована в «${columnName}»`]);
+        ['COLUMN_UPDATED', `переименовал(а) колонку «${column.name}» в «${columnName}»`]);
     },
     deleteColumn: (columnId) => {
       const column = columns.find((c) => c.id === columnId);
-      return runAction(() => api.deleteColumn(columnId), 'Колонка удалена',
-        ['COLUMN_DELETED', `Удалена колонка «${column?.name}»`]);
+      return runAction(() => api.deleteColumn(columnId), 'Колонка удалена', ['COLUMN_DELETED', `удалил(а) колонку «${column?.name}»`]);
     },
     moveColumn: (columnId, direction) => {
       const index = columns.findIndex((c) => c.id === columnId);
@@ -78,9 +129,10 @@ export default function useBoard(boardId, notify) {
       return runAction(async () => {
         await api.updateColumn(columns[index].id, columnPayload(columns[index], { position: target }));
         await api.updateColumn(columns[target].id, columnPayload(columns[target], { position: index }));
-      }, null, ['COLUMN_UPDATED', `Колонка «${columns[index].name}» перемещена`]);
+      }, null, ['COLUMN_UPDATED', `переместил(а) колонку «${columns[index].name}»`]);
     },
 
+    // Задачи
     saveTask: (columnId, taskData, taskId) => {
       const column = columns.find((c) => c.id === columnId);
       const previousTask = allTasks().find((t) => t.id === taskId);
@@ -90,10 +142,10 @@ export default function useBoard(boardId, notify) {
         position: columnChanged || taskData.position == null ? column?.tasks.length ?? 0 : taskData.position,
       };
       const activity = !taskId
-        ? ['TASK_CREATED', `Создана задача «${taskData.title}» в «${column?.name}»`]
+        ? ['TASK_CREATED', `создал(а) задачу «${taskData.title}» в «${column?.name}»`]
         : columnChanged
-          ? ['TASK_MOVED', `Задача «${taskData.title}» перенесена в «${column?.name}»`]
-          : ['TASK_UPDATED', `Изменена задача «${taskData.title}»`];
+          ? ['TASK_MOVED', `перенёс(ла) задачу «${taskData.title}» в «${column?.name}»`]
+          : ['TASK_UPDATED', `изменил(а) задачу «${taskData.title}»`];
       return runAction(
         () => (taskId ? api.updateTask(taskId, payload) : api.createTask(columnId, payload)),
         taskId ? 'Задача сохранена' : 'Задача создана', activity
@@ -101,7 +153,7 @@ export default function useBoard(boardId, notify) {
     },
     deleteTask: (taskId) => {
       const task = allTasks().find((t) => t.id === taskId);
-      return runAction(() => api.deleteTask(taskId), 'Задача удалена', ['TASK_DELETED', `Удалена задача «${task?.title}»`]);
+      return runAction(() => api.deleteTask(taskId), 'Задача удалена', ['TASK_DELETED', `удалил(а) задачу «${task?.title}»`]);
     },
 
     // В Backend нет отдельного адреса move: пересчитываем позиции и сохраняем изменённые задачи через PUT /tasks/{id}
@@ -120,6 +172,7 @@ export default function useBoard(boardId, notify) {
       const renumber = (tasks) => tasks.map((t, index) => ({ ...t, position: index }));
       const newTarget = renumber(targetTasks);
       const newSource = renumber(sourceTasks);
+
       setColumns((prev) => prev.map((c) =>
         c.id === targetColumnId ? { ...c, tasks: newTarget } : c.id === sourceColumn.id && !isSameColumn ? { ...c, tasks: newSource } : c));
 
@@ -128,12 +181,15 @@ export default function useBoard(boardId, notify) {
         const before = original.find((o) => o.id === t.id);
         return !before || before.position !== t.position || before.columnId !== t.columnId;
       });
+      isBusyRef.current = true;
       try {
         for (const changedTask of changed) await api.updateTask(changedTask.id, changedTask); // по очереди — SQLite не любит параллельную запись
-        if (!isSameColumn) logActivity('TASK_MOVED', `«${task.title}»: ${sourceColumn.name} → ${targetColumn.name}`);
+        if (!isSameColumn) logActivity('TASK_MOVED', `перенёс(ла) «${task.title}»: ${sourceColumn.name} → ${targetColumn.name}`);
       } catch (e) {
         notify(errorText(e), 'error');
-        loadBoard();
+        loadBoard(true);
+      } finally {
+        isBusyRef.current = false;
       }
     },
   };
