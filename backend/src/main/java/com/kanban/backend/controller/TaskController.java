@@ -5,7 +5,7 @@ import com.kanban.backend.service.TaskService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-
+import com.kanban.backend.service.AccessService;
 import java.util.List;
 
 @RestController
@@ -14,9 +14,11 @@ import java.util.List;
 public class TaskController {
 
     private final TaskService taskService;
+    private final AccessService accessService;
 
-    public TaskController(TaskService taskService) {
+    public TaskController(TaskService taskService, AccessService accessService) {
         this.taskService = taskService;
+        this.accessService = accessService;
     }
 
     @GetMapping("/column/{columnId}")
@@ -32,7 +34,16 @@ public class TaskController {
     }
 
     @PostMapping
-    public ResponseEntity<Task> createTask(@RequestBody Task task) {
+    public ResponseEntity<Task> createTask(
+            @RequestBody Task task,
+            @RequestAttribute("currentUserId") Long currentUserId
+    ) {
+        Long boardId = task.getColumnId() == null ? null : accessService.boardIdOfColumn(task.getColumnId());
+
+        if (boardId == null || !accessService.hasRoleAtLeast(boardId, currentUserId, "EDITOR")) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+
         Task createdTask = taskService.createTask(task);
         return ResponseEntity.status(HttpStatus.CREATED).body(createdTask);
     }
