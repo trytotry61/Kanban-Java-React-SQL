@@ -1,17 +1,18 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import useBoard from '../hooks/useBoard';
 import KanbanColumn from '../components/KanbanColumn';
 import Sidebar from '../components/Sidebar';
 import Modal from '../components/Modal';
 import TaskModal from '../components/TaskModal';
 import ConfirmDialog from '../components/ConfirmDialog';
+import MembersModal from '../components/MembersModal';
+import UserAvatar from '../components/UserAvatar';
 import { inputCls, primaryBtn, ghostBtn, DEFAULT_COLUMN_NAMES } from '../components/ui';
 
 const selectCls = 'text-xs bg-slate-100/80 border-transparent rounded-full py-1.5 pl-3 pr-8 font-medium focus:bg-white focus:border-pink-300 focus:ring-2 focus:ring-pink-200';
-const avatarCls = 'w-8 h-8 rounded-full ring-2 ring-white flex items-center justify-center text-white text-[11px] font-bold shadow-sm';
 
-export default function BoardView({ boardId, onBack, notify, searchQuery }) {
-  const board = useBoard(boardId, notify);
+export default function BoardView({ boardId, currentUser, onBack, notify, searchQuery }) {
+  const board = useBoard(boardId, notify, currentUser);
   const [columnFilter, setColumnFilter] = useState('all');
   const [sortOrder, setSortOrder] = useState('none');
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
@@ -20,7 +21,12 @@ export default function BoardView({ boardId, onBack, notify, searchQuery }) {
   const [isColumnModalOpen, setIsColumnModalOpen] = useState(false);
   const [editingColumnId, setEditingColumnId] = useState(null);
   const [columnName, setColumnName] = useState('');
+  const [isMembersModalOpen, setIsMembersModalOpen] = useState(false);
   const [confirmAction, setConfirmAction] = useState(null); // { message, onConfirm }
+
+  // пока открыто окно, фоновое обновление доски не перебивает ввод
+  const hasOpenModal = isTaskModalOpen || isColumnModalOpen || isMembersModalOpen || Boolean(confirmAction);
+  useEffect(() => { board.setPollingPaused(hasOpenModal); }, [hasOpenModal]);
 
   const isFiltered = searchQuery.trim() || sortOrder !== 'none' || columnFilter !== 'all';
 
@@ -39,7 +45,12 @@ export default function BoardView({ boardId, onBack, notify, searchQuery }) {
   }, [board.columns, searchQuery, columnFilter, sortOrder]);
 
   if (board.isLoading) return <p className="text-center text-xs text-slate-400 py-24">Загрузка…</p>;
-  if (board.error) return <div className="m-8 bg-rose-50 text-rose-600 text-xs rounded-xl p-3 flex items-center justify-between">{board.error}<button className={primaryBtn} onClick={board.reloadBoard}>Повторить</button></div>;
+  if (board.error) return (
+    <div className="m-8 bg-rose-50 text-rose-600 text-xs rounded-xl p-3 flex items-center justify-between">
+      {board.error}
+      <span className="space-x-2"><button className={ghostBtn} onClick={onBack}>К доскам</button><button className={primaryBtn} onClick={() => board.reloadBoard()}>Повторить</button></span>
+    </div>
+  );
 
   const openTaskModal = (task, columnId) => { setCurrentTask(task); setTaskColumnId(columnId); setIsTaskModalOpen(true); };
   const closeTaskModal = () => { setIsTaskModalOpen(false); setCurrentTask(null); };
@@ -51,6 +62,17 @@ export default function BoardView({ boardId, onBack, notify, searchQuery }) {
     if (!name) return;
     await (editingColumnId ? board.renameColumn(editingColumnId, name) : board.createColumn(name));
     setIsColumnModalOpen(false);
+  };
+
+  const handleRemoveMember = (member) => {
+    const isSelf = member.userId === currentUser.id;
+    setConfirmAction({
+      message: isSelf ? 'Покинуть эту доску?' : `Убрать «${member.username}» с доски?`,
+      onConfirm: async () => {
+        const isRemoved = await board.removeMember(member.userId);
+        if (isRemoved && isSelf) onBack();
+      },
+    });
   };
 
   return (
@@ -70,23 +92,22 @@ export default function BoardView({ boardId, onBack, notify, searchQuery }) {
             <option value="asc">Срок ↑</option>
             <option value="desc">Срок ↓</option>
           </select>
-          <button className="text-xs font-semibold text-slate-500 hover:text-slate-800 px-2" onClick={() => openColumnModal(null)}>+ Колонка</button>
-          {/* Участники — демо; появятся с API /boards/{boardId}/members */}
-          <div className="flex items-center -space-x-1.5" data-purpose="avatar-group">
-            <div className={`${avatarCls} bg-amber-400`}>JD</div>
-            <div className={`${avatarCls} bg-pink-500`}>SK</div>
-            <div className={`${avatarCls} bg-teal-500`}>AL</div>
-            <button aria-label="Add Member" className="w-8 h-8 rounded-full border border-dashed border-slate-300 bg-white hover:bg-slate-50 text-slate-400 ring-2 ring-white flex items-center justify-center"><i className="fa-solid fa-plus text-[10px]"></i></button>
-          </div>
+          {board.canEdit && <button className="text-xs font-semibold text-slate-500 hover:text-slate-800 px-2" onClick={() => openColumnModal(null)}>+ Колонка</button>}
+          <button type="button" onClick={() => setIsMembersModalOpen(true)} title="Участники доски" className="flex items-center -space-x-1.5" data-purpose="avatar-group">
+            {board.members.slice(0, 4).map((member) => <UserAvatar key={member.userId} user={member} />)}
+            {board.members.length > 4 && <div className="w-8 h-8 rounded-full ring-2 ring-white bg-slate-200 text-slate-600 text-[10px] font-bold flex items-center justify-center">+{board.members.length - 4}</div>}
+            <span className="w-8 h-8 rounded-full border border-dashed border-slate-300 bg-white text-slate-400 ring-2 ring-white flex items-center justify-center"><i className="fa-solid fa-plus text-[10px]"></i></span>
+          </button>
         </div>
       </div>
+      {board.currentRole === 'VIEWER' && <p className="px-8 text-[11px] text-amber-600">Режим просмотра: у вас нет прав на изменение этой доски.</p>}
       {isFiltered && <p className="px-8 text-[11px] text-slate-400">Перетаскивание отключено, пока активен поиск, фильтр или сортировка.</p>}
 
       <div className="flex-1 grid grid-cols-12 px-8 pb-8 pt-3 gap-7 overflow-x-auto custom-scrollbar" data-purpose="board-grid">
         <div className="col-span-12 lg:col-span-9 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 items-start" data-purpose="kanban-columns-container">
           {visibleColumns.map((column, columnIndex) => (
             <KanbanColumn key={column.id} column={column} columnIndex={columnIndex} columnsCount={visibleColumns.length}
-              tasks={column.visibleTasks} canDrag={!isFiltered}
+              tasks={column.visibleTasks} canDrag={!isFiltered && board.canEdit} canEdit={board.canEdit}
               onRenameColumn={openColumnModal} onMoveColumn={board.moveColumn} onMoveTask={board.moveTask}
               onDeleteColumn={(c) => setConfirmAction({ message: `Удалить колонку «${c.name}» и её задачи?`, onConfirm: () => board.deleteColumn(c.id) })}
               onCreateTask={(columnId, taskData) => board.saveTask(columnId, taskData)}
@@ -95,7 +116,7 @@ export default function BoardView({ boardId, onBack, notify, searchQuery }) {
           {!board.columns.length && (
             <div className="col-span-full text-center py-16 space-y-3">
               <p className="text-xs text-slate-400">На доске пока нет колонок.</p>
-              <button className={primaryBtn} onClick={board.createDefaultColumns}>Добавить: {DEFAULT_COLUMN_NAMES.join(' · ')}</button>
+              {board.canEdit && <button className={primaryBtn} onClick={board.createDefaultColumns}>Добавить: {DEFAULT_COLUMN_NAMES.join(' · ')}</button>}
             </div>
           )}
         </div>
@@ -119,6 +140,11 @@ export default function BoardView({ boardId, onBack, notify, searchQuery }) {
           </div>
           <div className="flex justify-end space-x-2"><button type="button" className={ghostBtn} onClick={() => setIsColumnModalOpen(false)}>Отмена</button><button className={primaryBtn}>Done</button></div>
         </Modal>
+      )}
+      {isMembersModalOpen && (
+        <MembersModal members={board.members} currentUser={currentUser} currentRole={board.currentRole}
+          onInvite={board.inviteMember} onChangeRole={board.changeMemberRole} onRemoveMember={handleRemoveMember}
+          onClose={() => setIsMembersModalOpen(false)} />
       )}
       {confirmAction && <ConfirmDialog message={confirmAction.message} onCancel={() => setConfirmAction(null)} onConfirm={async () => { await confirmAction.onConfirm(); setConfirmAction(null); }} />}
     </>

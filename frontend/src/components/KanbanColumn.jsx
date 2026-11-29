@@ -3,7 +3,7 @@ import TaskCard from './TaskCard';
 import PriorityPicker from './PriorityPicker';
 import { primaryBtn, isDone } from './ui';
 
-export default function KanbanColumn({ column, columnIndex, columnsCount, tasks, canDrag, onRenameColumn, onDeleteColumn, onMoveColumn, onMoveTask, onCreateTask, onOpenTask }) {
+export default function KanbanColumn({ column, columnIndex, columnsCount, tasks, canDrag,canEdit, onRenameColumn, onDeleteColumn, onMoveColumn, onMoveTask, onCreateTask, onOpenTask }) {
   const [isDragOver, setIsDragOver] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
@@ -39,7 +39,7 @@ export default function KanbanColumn({ column, columnIndex, columnsCount, tasks,
       onDrop={canDrag ? handleDrop : undefined}>
       <div className="flex items-center justify-between px-1 relative">
         <span className="text-xs font-bold text-slate-700">{column.name}{columnIsDone && <i className="fa-solid fa-circle-check text-emerald-500 ml-1.5"></i>}</span>
-        <button className="text-slate-400 hover:text-slate-600 text-xs px-1" aria-label="Меню колонки" onClick={() => setIsMenuOpen(!isMenuOpen)}><i className="fa-solid fa-ellipsis"></i></button>
+        {canEdit && <button className="text-slate-400 hover:text-slate-600 text-xs px-1" aria-label="Меню колонки" onClick={() => setIsMenuOpen(!isMenuOpen)}><i className="fa-solid fa-ellipsis"></i></button>}
         {isMenuOpen && (
           <div className="absolute right-0 top-6 z-20 bg-white rounded-xl card-shadow border border-slate-100 flex flex-col min-w-[170px] overflow-hidden" onMouseLeave={() => setIsMenuOpen(false)}>
             <button className={menuItem} onClick={() => { setIsMenuOpen(false); onRenameColumn(column); }}>Переименовать</button>
@@ -68,7 +68,7 @@ export default function KanbanColumn({ column, columnIndex, columnsCount, tasks,
           <button className={`w-full ${primaryBtn}`} disabled={isSubmitting || !taskTitle.trim()}>{isSubmitting ? '…' : 'Done'}</button>
         </form>
       )}
-      <button onClick={() => setIsCreating(true)} className="py-2.5 text-center text-xs font-medium text-slate-400 hover:text-slate-600 hover:bg-slate-100/50 rounded-xl transition">+ Add Card</button>
+      {canEdit && <button onClick={() => setIsCreating(true)} className="py-2.5 text-center text-xs font-medium text-slate-400 hover:text-slate-600 hover:bg-slate-100/50 rounded-xl transition">+ Add Card</button>}
     </div>
   );
 }

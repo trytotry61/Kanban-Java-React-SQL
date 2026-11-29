@@ -71,7 +71,7 @@ export default function Sidebar({ columns, activities = [] }) {
               <div key={activity.id} className="flex items-start space-x-3">
                 <div className={`w-7 h-7 rounded-full ${tone} flex items-center justify-center shrink-0 mt-0.5`}><i className={`${icon} text-xs`}></i></div>
                 <div className="flex-1">
-                  <p className="text-xs font-medium text-slate-700 leading-snug">{activity.description}</p>
+                  <p className="text-xs font-medium text-slate-700 leading-snug"><span className="font-semibold text-slate-800">{activity.username}</span> {activity.description}</p>
                   <span className="text-[10px] text-slate-400">{formatRelativeTime(activity.createdAt, now)}</span>
                 </div>
               </div>
