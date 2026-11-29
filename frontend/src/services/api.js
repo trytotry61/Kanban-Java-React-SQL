@@ -3,12 +3,10 @@ import axios from 'axios';
 const http = axios.create({ baseURL: import.meta.env.VITE_API_URL || '/api', timeout: 10000 });
 const getData = (request) => request.then((response) => response.data);
 
-// dueDate: в интерфейсе 'YYYY-MM-DD', в API — LocalDateTime (ISO 8601)
-const taskFromApi = (task) => ({ ...task, dueDate: task.dueDate ? String(task.dueDate).slice(0, 10) : '' });
-const taskToApi = (task) => ({ ...task, dueDate: task.dueDate ? `${task.dueDate}T00:00:00` : null });
-const tasksFromApi = (request) => getData(request).then((tasks) => tasks.map(taskFromApi));
+// Backend хранит срок в поле deadline (строка 'YYYY-MM-DD'), в интерфейсе используется dueDate
+const taskFromApi = (task) => ({ ...task, dueDate: task.deadline ? String(task.deadline).slice(0, 10) : '' });
+const taskToApi = ({ dueDate, ...task }) => ({ ...task, deadline: dueDate || null });
 
-// Маршруты — по стандарту проекта (раздел 11)
 export const api = {
   // Доски
   getBoards: () => getData(http.get('/boards')),
@@ -18,33 +16,18 @@ export const api = {
   deleteBoard: (boardId) => getData(http.delete(`/boards/${boardId}`)),
 
   // Колонки
-  getColumnsByBoardId: (boardId) => getData(http.get(`/boards/${boardId}/columns`)),
-  createColumn: async (boardId, columnData) => {
-    const body = { ...columnData, boardId };
-    try { return await getData(http.post(`/boards/${boardId}/columns`, body)); }
-    catch (e) {
-      if (e.response?.status !== 404) throw e; // запасной маршрут, если Backend его использует
-      return getData(http.post('/columns', body));
-    }
-  },
+  getColumnsByBoardId: (boardId) => getData(http.get(`/columns/board/${boardId}`)),
+  createColumn: (boardId, columnData) => getData(http.post('/columns', { ...columnData, boardId })),
   updateColumn: (columnId, columnData) => getData(http.put(`/columns/${columnId}`, columnData)),
   deleteColumn: (columnId) => getData(http.delete(`/columns/${columnId}`)),
 
   // Задачи
-  getTasksByColumnId: (columnId) => tasksFromApi(http.get(`/columns/${columnId}/tasks`)),
-  createTask: async (columnId, taskData) => {
-    const body = { ...taskToApi(taskData), columnId };
-    try { return taskFromApi(await getData(http.post(`/columns/${columnId}/tasks`, body))); }
-    catch (e) {
-      if (e.response?.status !== 404) throw e;
-      return taskFromApi(await getData(http.post('/tasks', body)));
-    }
-  },
+  getTasksByColumnId: (columnId) => getData(http.get(`/tasks/column/${columnId}`)).then((tasks) => tasks.map(taskFromApi)),
+  createTask: (columnId, taskData) => getData(http.post('/tasks', { ...taskToApi(taskData), columnId })).then(taskFromApi),
   updateTask: (taskId, taskData) => getData(http.put(`/tasks/${taskId}`, taskToApi(taskData))),
   deleteTask: (taskId) => getData(http.delete(`/tasks/${taskId}`)),
-  moveTask: (taskId, columnId, position, status) => getData(http.put(`/tasks/${taskId}/move`, { columnId, position, status })),
 
-  // История действий
+  // История действий (в Backend пока нет — Sidebar покажет демо-записи)
   getActivitiesByBoardId: (boardId) => getData(http.get(`/boards/${boardId}/activities`)),
 };
 
