@@ -5,6 +5,7 @@ import com.kanban.backend.service.BoardColumnService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import com.kanban.backend.service.AccessService;
 
 import java.util.List;
 
@@ -14,9 +15,11 @@ import java.util.List;
 public class BoardColumnController {
 
     private final BoardColumnService columnService;
+    private final AccessService accessService;
 
-    public BoardColumnController(BoardColumnService columnService) {
+    public BoardColumnController(BoardColumnService columnService, AccessService accessService) {
         this.columnService = columnService;
+        this.accessService = accessService;
     }
 
     @GetMapping("/board/{boardId}")
@@ -32,7 +35,14 @@ public class BoardColumnController {
     }
 
     @PostMapping
-    public ResponseEntity<BoardColumn> createColumn(@RequestBody BoardColumn column) {
+    public ResponseEntity<BoardColumn> createColumn(
+            @RequestBody BoardColumn column,
+            @RequestAttribute("currentUserId") Long currentUserId
+    ) {
+        if (column.getBoardId() == null || !accessService.hasRoleAtLeast(column.getBoardId(), currentUserId, "EDITOR")) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+
         BoardColumn createdColumn = columnService.createColumn(column);
         return ResponseEntity.status(HttpStatus.CREATED).body(createdColumn);
     }

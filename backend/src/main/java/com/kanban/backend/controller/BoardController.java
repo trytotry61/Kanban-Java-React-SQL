@@ -1,12 +1,15 @@
 package com.kanban.backend.controller;
 
 import com.kanban.backend.model.Board;
+import com.kanban.backend.service.AccessService;
 import com.kanban.backend.service.BoardService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @RestController
 @RequestMapping("/api/boards")
@@ -14,14 +17,19 @@ import java.util.List;
 public class BoardController {
 
     private final BoardService boardService;
+    private final AccessService accessService;
 
-    public BoardController(BoardService boardService) {
+    public BoardController(BoardService boardService, AccessService accessService) {
         this.boardService = boardService;
+        this.accessService = accessService;
     }
 
     @GetMapping
-    public List<Board> getAllBoards() {
-        return boardService.getAllBoards();
+    public List<Board> getAllBoards(@RequestAttribute("currentUserId") Long currentUserId) {
+        Set<Long> boardIds = new HashSet<>(accessService.getBoardIdsOfUser(currentUserId));
+        return boardService.getAllBoards().stream()
+                .filter(board -> boardIds.contains(board.getId()))
+                .toList();
     }
 
     @GetMapping("/{id}")
@@ -32,8 +40,12 @@ public class BoardController {
     }
 
     @PostMapping
-    public ResponseEntity<Board> createBoard(@RequestBody Board board) {
+    public ResponseEntity<Board> createBoard(
+            @RequestBody Board board,
+            @RequestAttribute("currentUserId") Long currentUserId
+    ) {
         Board createdBoard = boardService.createBoard(board);
+        accessService.addMember(createdBoard.getId(), currentUserId, "OWNER");
         return ResponseEntity.status(HttpStatus.CREATED).body(createdBoard);
     }
 
@@ -54,6 +66,7 @@ public class BoardController {
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteBoard(@PathVariable Long id) {
         if (boardService.deleteBoard(id)) {
+            accessService.deleteBoardData(id);
             return ResponseEntity.noContent().build();
         }
 
