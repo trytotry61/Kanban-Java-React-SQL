@@ -9,6 +9,7 @@ const ACTION_STYLE = {
   TASK_DELETED: ['fa-solid fa-trash', 'bg-rose-500/10 text-rose-500'],
   COMMENT_ADDED: ['fa-regular fa-comment', 'bg-emerald-500/10 text-emerald-500'],
   DEFAULT: ['fa-solid fa-table-columns', 'bg-indigo-500/10 text-indigo-500'],
+  ATTACHMENT_ADDED: ['fa-solid fa-paperclip', 'bg-amber-500/10 text-amber-500'],
 };
 
 const formatRelativeTime = (createdAt, now) => {
@@ -23,7 +24,7 @@ const formatRelativeTime = (createdAt, now) => {
 export default function Sidebar({ columns, activities = [] }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
-    const timerId = setInterval(() => setNow(Date.now()), 30000); // обновляем «5 мин назад»
+    const timerId = setInterval(() => setNow(Date.now()), 30000);
     return () => clearInterval(timerId);
   }, []);
 
