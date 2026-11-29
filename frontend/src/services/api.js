@@ -47,7 +47,20 @@ export const api = {
   removeMember: (boardId, userId) => getData(http.delete(`/boards/${boardId}/members/${userId}`)),
   createInvitation: (boardId, invitationData) => getData(http.post(`/boards/${boardId}/invitations`, invitationData)),
   acceptInvitation: (token) => getData(http.post(`/invitations/${token}/accept`)),
-
+  getComments: (taskId) => getData(http.get(`/tasks/${taskId}/comments`)),
+    createComment: (taskId, content) => getData(http.post(`/tasks/${taskId}/comments`, { content })),
+    updateComment: (commentId, content) => getData(http.put(`/comments/${commentId}`, { content })),
+    deleteComment: (commentId) => getData(http.delete(`/comments/${commentId}`)),
+    getAttachments: (taskId) => getData(http.get(`/tasks/${taskId}/attachments`)),
+    uploadAttachment: (taskId, file) => {
+      const formData = new FormData();
+      formData.append('file', file);
+      return getData(http.post(`/tasks/${taskId}/attachments`, formData, { timeout: 60000 }));
+    },
+    downloadAttachment: (attachmentId) =>
+      http.get(`/attachments/${attachmentId}/download`, { responseType: 'blob', timeout: 60000 }).then((response) => response.data),
+    deleteAttachment: (attachmentId) => getData(http.delete(`/attachments/${attachmentId}`)),
+    getTaskCounts: (boardId) => getData(http.get(`/boards/${boardId}/task-counts`)),
   getActivitiesByBoardId: (boardId) => getData(http.get(`/boards/${boardId}/activities`)),
   createActivity: (boardId, activityData) => getData(http.post(`/boards/${boardId}/activities`, activityData)),
 };
