@@ -1,10 +1,9 @@
 import { useState } from 'react';
 import Modal from './Modal';
 import PriorityPicker from './PriorityPicker';
+import TaskDiscussion from './TaskDiscussion';
 import { inputCls, primaryBtn, ghostBtn } from './ui';
-
-// Выбор колонки заменяет drag and drop на сенсорных экранах
-export default function TaskModal({ currentTask, columns, columnId, onSubmit, onDelete, onClose }) {
+export default function TaskModal({ currentTask, columns, columnId, currentUser, canEdit, isOwner, onChanged, onActivity, notify, onSubmit, onDelete, onClose }) {
   const [taskTitle, setTaskTitle] = useState(currentTask?.title || '');
   const [taskDescription, setTaskDescription] = useState(currentTask?.description || '');
   const [taskPriority, setTaskPriority] = useState(currentTask?.priority || 'MEDIUM');
@@ -24,7 +23,7 @@ export default function TaskModal({ currentTask, columns, columnId, onSubmit, on
   };
 
   return (
-    <Modal title={currentTask ? 'Задача' : 'Create New Card'} onClose={onClose} onSubmit={handleSubmit}>
+    <Modal wide={Boolean(currentTask)} title={currentTask ? 'Задача' : 'Create New Card'} onClose={onClose} onSubmit={handleSubmit}>
       <input autoFocus required maxLength={150} className={inputCls} placeholder="What is the task?" value={taskTitle} onChange={(e) => setTaskTitle(e.target.value)} />
       <textarea rows={4} className={inputCls} placeholder="Описание" value={taskDescription} onChange={(e) => setTaskDescription(e.target.value)} />
       <PriorityPicker taskPriority={taskPriority} onChange={setTaskPriority} />
@@ -41,6 +40,10 @@ export default function TaskModal({ currentTask, columns, columnId, onSubmit, on
         <button type="button" className={ghostBtn} onClick={onClose}>Отмена</button>
         <button className={primaryBtn} disabled={isSubmitting || !taskTitle.trim()}>{isSubmitting ? 'Сохранение…' : 'Done'}</button>
       </div>
+      {currentTask && (
+        <TaskDiscussion taskId={currentTask.id} taskTitle={currentTask.title} currentUser={currentUser}
+          canEdit={canEdit} isOwner={isOwner} onChanged={onChanged} onActivity={onActivity} notify={notify} />
+      )}
     </Modal>
   );
 }

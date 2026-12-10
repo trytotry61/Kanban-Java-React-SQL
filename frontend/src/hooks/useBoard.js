@@ -4,8 +4,6 @@ import { DEFAULT_COLUMN_NAMES, getStatusByColumnName } from '../components/ui';
 
 const byPosition = (a, b) => a.position - b.position;
 const POLL_INTERVAL_MS = 5000;
-
-// Вся бизнес-логика доски. Данные приходят только с сервера и обновляются каждые 5 секунд.
 export default function useBoard(boardId, notify, currentUser) {
   const [currentBoard, setCurrentBoard] = useState(null);
   const [columns, setColumns] = useState([]);
@@ -13,28 +11,34 @@ export default function useBoard(boardId, notify, currentUser) {
   const [activities, setActivities] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
-  const isBusyRef = useRef(false);     // идёт наша запись — опрос не мешает
-  const isPausedRef = useRef(false);   // открыто окно
-  const isDraggingRef = useRef(false); // тащим карточку
+  const isBusyRef = useRef(false);
+  const isPausedRef = useRef(false);
+  const isDraggingRef = useRef(false);
 
   const loadBoard = useCallback(async (isSilent = false) => {
     try {
       if (!isSilent) setError('');
-      const [board, boardColumns, boardMembers] = await Promise.all([
-        api.getBoardById(boardId), api.getColumnsByBoardId(boardId), api.getMembers(boardId),
-      ]);
-      const columnsWithTasks = await Promise.all(
-        [...boardColumns].sort(byPosition).map(async (column) => ({
-          ...column,
-          tasks: (await api.getTasksByColumnId(column.id)).sort(byPosition),
-        }))
-      );
+            const [board, boardColumns, boardMembers, taskCounts] = await Promise.all([
+              api.getBoardById(boardId), api.getColumnsByBoardId(boardId), api.getMembers(boardId),
+              api.getTaskCounts(boardId).catch(() => ({})),
+            ]);
+            const columnsWithTasks = await Promise.all(
+              [...boardColumns].sort(byPosition).map(async (column) => ({
+                ...column,
+                tasks: (await api.getTasksByColumnId(column.id))
+                  .map((task) => ({
+                    ...task,
+                    commentsCount: taskCounts[task.id]?.commentsCount ?? 0,
+                    attachmentsCount: taskCounts[task.id]?.attachmentsCount ?? 0,
+                  }))
+                  .sort(byPosition),
+              }))
+            );
       setCurrentBoard(board);
       setColumns(columnsWithTasks);
       setMembers(boardMembers);
       api.getActivitiesByBoardId(boardId).then(setActivities).catch(() => {});
     } catch (e) {
-      // фоновый опрос не показывает ошибки, кроме потери доступа к доске
       if (!isSilent || [403, 404].includes(e.response?.status)) setError(errorText(e));
     } finally {
       setIsLoading(false);
@@ -64,8 +68,6 @@ export default function useBoard(boardId, notify, currentUser) {
       .then(() => api.getActivitiesByBoardId(boardId))
       .then(setActivities)
       .catch(() => {});
-
-  // activity = [actionType, description] — записывается в журнал после успешного запроса
   const runAction = async (action, successMessage, activity) => {
     isBusyRef.current = true;
     try {
@@ -89,10 +91,8 @@ export default function useBoard(boardId, notify, currentUser) {
   return {
     currentBoard, columns, members, activities, isLoading, error, currentRole,
     canEdit: currentRole === 'OWNER' || currentRole === 'EDITOR',
-    reloadBoard: loadBoard,
+    reloadBoard: loadBoard, logActivity,
     setPollingPaused: (isPaused) => { isPausedRef.current = isPaused; },
-
-    // Участники
     inviteMember: async (email, role) => {
       try {
         const invitation = await api.createInvitation(boardId, { email, role });
@@ -102,8 +102,6 @@ export default function useBoard(boardId, notify, currentUser) {
     },
     changeMemberRole: (userId, role) => runAction(() => api.updateMemberRole(boardId, userId, role), 'Роль изменена'),
     removeMember: (userId) => runAction(() => api.removeMember(boardId, userId), 'Участник удалён'),
-
-    // Колонки
     createColumn: (columnName) =>
       runAction(() => api.createColumn(boardId, { name: columnName, position: columns.length }), 'Колонка создана',
         ['COLUMN_CREATED', `создал(а) колонку «${columnName}»`]),
@@ -131,8 +129,6 @@ export default function useBoard(boardId, notify, currentUser) {
         await api.updateColumn(columns[target].id, columnPayload(columns[target], { position: index }));
       }, null, ['COLUMN_UPDATED', `переместил(а) колонку «${columns[index].name}»`]);
     },
-
-    // Задачи
     saveTask: (columnId, taskData, taskId) => {
       const column = columns.find((c) => c.id === columnId);
       const previousTask = allTasks().find((t) => t.id === taskId);
@@ -155,8 +151,6 @@ export default function useBoard(boardId, notify, currentUser) {
       const task = allTasks().find((t) => t.id === taskId);
       return runAction(() => api.deleteTask(taskId), 'Задача удалена', ['TASK_DELETED', `удалил(а) задачу «${task?.title}»`]);
     },
-
-    // В Backend нет отдельного адреса move: пересчитываем позиции и сохраняем изменённые задачи через PUT /tasks/{id}
     moveTask: async (taskId, targetColumnId, position) => {
       const sourceColumn = columns.find((c) => c.tasks.some((t) => t.id === taskId));
       const targetColumn = columns.find((c) => c.id === targetColumnId);
@@ -183,7 +177,7 @@ export default function useBoard(boardId, notify, currentUser) {
       });
       isBusyRef.current = true;
       try {
-        for (const changedTask of changed) await api.updateTask(changedTask.id, changedTask); // по очереди — SQLite не любит параллельную запись
+        for (const changedTask of changed) await api.updateTask(changedTask.id, changedTask);
         if (!isSameColumn) logActivity('TASK_MOVED', `перенёс(ла) «${task.title}»: ${sourceColumn.name} → ${targetColumn.name}`);
       } catch (e) {
         notify(errorText(e), 'error');

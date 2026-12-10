@@ -22,15 +22,13 @@ export default function BoardView({ boardId, currentUser, onBack, notify, search
   const [editingColumnId, setEditingColumnId] = useState(null);
   const [columnName, setColumnName] = useState('');
   const [isMembersModalOpen, setIsMembersModalOpen] = useState(false);
-  const [confirmAction, setConfirmAction] = useState(null); // { message, onConfirm }
+  const [confirmAction, setConfirmAction] = useState(null);
 
-  // пока открыто окно, фоновое обновление доски не перебивает ввод
+
   const hasOpenModal = isTaskModalOpen || isColumnModalOpen || isMembersModalOpen || Boolean(confirmAction);
   useEffect(() => { board.setPollingPaused(hasOpenModal); }, [hasOpenModal]);
 
   const isFiltered = searchQuery.trim() || sortOrder !== 'none' || columnFilter !== 'all';
-
-  // поиск, фильтр и сортировка работают только на клиенте и не меняют данные в БД
   const visibleColumns = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     return board.columns
@@ -124,7 +122,9 @@ export default function BoardView({ boardId, currentUser, onBack, notify, search
       </div>
 
       {isTaskModalOpen && (
-        <TaskModal currentTask={currentTask} columns={board.columns} columnId={taskColumnId} onClose={closeTaskModal}
+          <TaskModal currentTask={currentTask} columns={board.columns} columnId={taskColumnId} onClose={closeTaskModal}
+          currentUser={currentUser} canEdit={board.canEdit} isOwner={board.currentRole === 'OWNER'}
+          onChanged={() => board.reloadBoard(true)} onActivity={board.logActivity} notify={notify}
           onSubmit={async (taskData) => {
             const isSaved = await board.saveTask(taskData.columnId, { ...currentTask, ...taskData }, currentTask?.id);
             if (isSaved) closeTaskModal();

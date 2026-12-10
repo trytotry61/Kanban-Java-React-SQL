@@ -60,6 +60,17 @@ public class AccessService {
         return jdbc.queryForList("SELECT board_id FROM columns WHERE id = ?", Long.class, columnId)
                 .stream().findFirst().orElse(null);
     }
+    public Long boardIdOfComment(Long commentId) {
+        return jdbc.queryForList("SELECT col.board_id FROM comments m JOIN tasks t ON t.id = m.task_id "
+                        + "JOIN columns col ON col.id = t.column_id WHERE m.id = ?", Long.class, commentId)
+                .stream().findFirst().orElse(null);
+    }
+
+    public Long boardIdOfAttachment(Long attachmentId) {
+        return jdbc.queryForList("SELECT col.board_id FROM attachments a JOIN tasks t ON t.id = a.task_id "
+                        + "JOIN columns col ON col.id = t.column_id WHERE a.id = ?", Long.class, attachmentId)
+                .stream().findFirst().orElse(null);
+    }
 
     public Long boardIdOfTask(Long taskId) {
         return jdbc.queryForList(
